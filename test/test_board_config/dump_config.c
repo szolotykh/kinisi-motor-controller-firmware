@@ -34,18 +34,18 @@ int main(void) {
     assert(NUMBER_TEMPERATURE_SENSORS == 1);
     assert(temperature_sensor_info[0].type == TEMPERATURE_SENSOR_TMP102);
     assert(temperature_sensor_info[0].address == 0x48);
-    assert(temperature_i2c_info.instance == I2C3);
-    assert(temperature_i2c_info.alternate == GPIO_AF4_I2C3);
-    assert(temperature_i2c_info.frequencyHz == 100000);
-    assert(temperature_i2c_info.scl.port == GPIOA && temperature_i2c_info.scl.pin == GPIO_PIN_8);
-    assert(temperature_i2c_info.sda.port == GPIOC && temperature_i2c_info.sda.pin == GPIO_PIN_9);
+    assert(private_i2c_info.instance == I2C3);
+    assert(private_i2c_info.alternate == GPIO_AF4_I2C3);
+    assert(private_i2c_info.frequencyHz == 100000);
+    assert(private_i2c_info.scl.port == GPIOA && private_i2c_info.scl.pin == GPIO_PIN_8);
+    assert(private_i2c_info.sda.port == GPIOC && private_i2c_info.sda.pin == GPIO_PIN_9);
 #else
     assert(NUMBER_TEMPERATURE_SENSORS == 0);
     assert(NUMBER_IMU_SENSORS == 0);
 #endif
 #endif
-    printf("0.%d.0 motors=%d encoders=%d gpio=%d pwm=%u model=%d\n",
-           KINISI_BOARD_VERSION_MINOR, NUMBER_MOTORS, NUMBER_ENCODERS,
+    printf("%d.%d.%d motors=%d encoders=%d gpio=%d pwm=%u model=%d\n",
+           KINISI_BOARD_VERSION_MAJOR, KINISI_BOARD_VERSION_MINOR, KINISI_BOARD_VERSION_PATCH, NUMBER_MOTORS, NUMBER_ENCODERS,
            NUMBER_GPIO_PINS, MOTOR_PWM_FREQUENCY_HZ, MOTOR_CONTROL_MODEL);
     for (unsigned i = 0; i < NUMBER_MOTORS; ++i) {
         const motor_info_t *m = &motor_info[i];

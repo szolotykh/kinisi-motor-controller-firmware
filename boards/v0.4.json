@@ -8,6 +8,12 @@
   "mcu": {
     "part": "STM32F405VGT6"
   },
+  "capabilities": {"fusion_experiment": true, "imu_tracking": true, "feedback_source_selector": true, "feedback_source_health": true, "imu_mounting": true},
+  "imu_geometry": {"underside_center_to_imu_um": [-15373, 26953, 2075]},
+  "power": {
+    "board_idle": true
+  },
+  "fram": {"type": "FM24CL64B", "bus": "sensor_i2c", "address": 80, "capacity_bytes": 8192},
   "buses": {
     "imu_spi": {
       "peripheral": "SPI2",
