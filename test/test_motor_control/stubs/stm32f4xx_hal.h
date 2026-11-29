@@ -7,6 +7,8 @@ typedef struct { uint32_t ODR, IDR; } GPIO_TypeDef;
 typedef struct { uint32_t compare[4], PSC, EGR, CR1; } TIM_TypeDef;
 typedef struct { uint32_t unused; } SPI_TypeDef;
 typedef struct { uint32_t unused; } I2C_TypeDef;
+#define I2C1 ((I2C_TypeDef *)1)
+#define GPIO_AF4_I2C1 4
 #define I2C3 ((I2C_TypeDef *)3)
 #define GPIO_AF4_I2C3 4
 extern GPIO_TypeDef test_ports[5];

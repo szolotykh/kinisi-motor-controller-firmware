@@ -175,6 +175,13 @@ static const uint32_t motor_pwm_frequencies_hz[] = {10000U, 20000U, 25000U, 5000
 #define NUMBER_STATUS_LEDS 1
 #define NUMBER_TEMPERATURE_SENSORS 0
 #define NUMBER_IMU_SENSORS 0
+#define FRAM_ADDRESS 0x50U
+#define FRAM_CAPACITY_BYTES 8192U
+#define PRIVATE_I2C_CLK_ENABLE() __HAL_RCC_I2C1_CLK_ENABLE()
+static const i2c_bus_info_t private_i2c_info = {
+    .instance = I2C1, .alternate = GPIO_AF4_I2C1, .frequencyHz = 100000U,
+    .scl = {GPIOB, GPIO_PIN_8}, .sda = {GPIOB, GPIO_PIN_9}
+};
 static const motor_info_t motor_info[NUMBER_MOTORS] = {
     [0] = {
         .controlModel = MOTOR_CONTROL_PWM, .timer = TIM12,
@@ -204,16 +211,16 @@ static const encoder_info_t encoder_info[NUMBER_ENCODERS] = {
     [3] = {TIM2, GPIOA, GPIO_PIN_15, GPIOB, GPIO_PIN_3},
 };
 static const gpio_info_t gpio_info[NUMBER_GPIO_PINS] = {
-    [0] = {GPIOB, GPIO_PIN_13},
-    [1] = {GPIOB, GPIO_PIN_12},
-    [2] = {GPIOC, GPIO_PIN_10},
-    [3] = {GPIOC, GPIO_PIN_11},
-    [4] = {GPIOB, GPIO_PIN_5},
-    [5] = {GPIOB, GPIO_PIN_4},
-    [6] = {GPIOD, GPIO_PIN_2},
-    [7] = {GPIOC, GPIO_PIN_12},
-    [8] = {GPIOB, GPIO_PIN_9},
-    [9] = {GPIOB, GPIO_PIN_8},
+    [0] = {GPIOC, GPIO_PIN_0},
+    [1] = {GPIOC, GPIO_PIN_1},
+    [2] = {GPIOB, GPIO_PIN_5},
+    [3] = {GPIOB, GPIO_PIN_4},
+    [4] = {GPIOD, GPIO_PIN_2},
+    [5] = {GPIOC, GPIO_PIN_12},
+    [6] = {GPIOB, GPIO_PIN_13},
+    [7] = {GPIOB, GPIO_PIN_12},
+    [8] = {GPIOC, GPIO_PIN_10},
+    [9] = {GPIOC, GPIO_PIN_11},
 };
 static const status_led_info_t status_led_info[NUMBER_STATUS_LEDS] = {
     [0] = {.gpio = {GPIOA, GPIO_PIN_2}, .activeLow = false},
@@ -232,8 +239,10 @@ static const uint32_t motor_pwm_frequencies_hz[] = {10000U, 20000U, 25000U, 5000
 #define NUMBER_STATUS_LEDS 1
 #define NUMBER_TEMPERATURE_SENSORS 1
 #define NUMBER_IMU_SENSORS 1
-#define TEMPERATURE_I2C_CLK_ENABLE() __HAL_RCC_I2C3_CLK_ENABLE()
-static const i2c_bus_info_t temperature_i2c_info = {
+#define FRAM_ADDRESS 0x50U
+#define FRAM_CAPACITY_BYTES 8192U
+#define PRIVATE_I2C_CLK_ENABLE() __HAL_RCC_I2C3_CLK_ENABLE()
+static const i2c_bus_info_t private_i2c_info = {
     .instance = I2C3, .alternate = GPIO_AF4_I2C3, .frequencyHz = 100000U,
     .scl = {GPIOA, GPIO_PIN_8}, .sda = {GPIOC, GPIO_PIN_9}
 };

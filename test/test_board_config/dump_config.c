@@ -34,11 +34,11 @@ int main(void) {
     assert(NUMBER_TEMPERATURE_SENSORS == 1);
     assert(temperature_sensor_info[0].type == TEMPERATURE_SENSOR_TMP102);
     assert(temperature_sensor_info[0].address == 0x48);
-    assert(temperature_i2c_info.instance == I2C3);
-    assert(temperature_i2c_info.alternate == GPIO_AF4_I2C3);
-    assert(temperature_i2c_info.frequencyHz == 100000);
-    assert(temperature_i2c_info.scl.port == GPIOA && temperature_i2c_info.scl.pin == GPIO_PIN_8);
-    assert(temperature_i2c_info.sda.port == GPIOC && temperature_i2c_info.sda.pin == GPIO_PIN_9);
+    assert(private_i2c_info.instance == I2C3);
+    assert(private_i2c_info.alternate == GPIO_AF4_I2C3);
+    assert(private_i2c_info.frequencyHz == 100000);
+    assert(private_i2c_info.scl.port == GPIOA && private_i2c_info.scl.pin == GPIO_PIN_8);
+    assert(private_i2c_info.sda.port == GPIOC && private_i2c_info.sda.pin == GPIO_PIN_9);
 #else
     assert(NUMBER_TEMPERATURE_SENSORS == 0);
     assert(NUMBER_IMU_SENSORS == 0);

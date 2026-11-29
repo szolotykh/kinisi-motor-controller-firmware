@@ -14,8 +14,9 @@ static uint8_t read_platform_orientation(uint8_t field, uint8_t index, double *v
     return RESPONSE_OK;
 }
 
-#ifdef MP_V4
+#if BOARD_HAS_CONFIGURATION_PERSISTENCE
 #include "config_store.h"
+#include "hw_fram.h"
 #include "hw_encoder.h"
 #include "hw_motor.h"
 #include "platform.h"
@@ -24,7 +25,7 @@ static uint8_t read_platform_orientation(uint8_t field, uint8_t index, double *v
 #include "imu_mount_wire.h"
 #include <stddef.h>
 
-// Fixed-size payload for the v0.4 STM32, little-endian with binary64 geometry.
+// Fixed-size payload for the Nano and Mini STM32, little-endian with binary64 geometry.
 // Explicit padding and masks keep timers, outputs and runtime objects out of FRAM.
 typedef struct {
     double diameter, track_or_length, width_or_radius;
@@ -118,6 +119,9 @@ static uint8_t platform_motors(uint8_t type)
 
 static bool valid(const saved_setup_t *s)
 {
+#if !BOARD_HAS_FEEDBACK_SOURCE_SELECTOR
+    if (s->feedback_preference != FEEDBACK_SOURCE_ENCODER) return false;
+#endif
     if (s->payload_revision == 0) {
         if (s->feedback_preference != FEEDBACK_SOURCE_ENCODER) return false;
     } else if ((s->payload_revision != 2 && s->payload_revision != 3 && s->payload_revision != 4 &&
@@ -152,12 +156,13 @@ static bool valid(const saved_setup_t *s)
 
 uint8_t controller_configuration_save(void)
 {
-    imu_mount_saved_t saved = imu_mount_saved();
-    imu_mount_config_t mount = saved.entered;
-    if (!platform.is_initialized && !mount.configured) return RESPONSE_PLATFORM_NOT_INITIALIZED;
     mounted_setup_t setup = {0};
     capture(&setup.base);
     uint16_t length = sizeof(setup.base);
+#if BOARD_HAS_IMU_MOUNTING
+    imu_mount_saved_t saved = imu_mount_saved();
+    imu_mount_config_t mount = saved.entered;
+    if (!platform.is_initialized && !mount.configured) return RESPONSE_PLATFORM_NOT_INITIALIZED;
     if (mount.configured) {
         if (!imu_mount_valid(&mount)) return RESPONSE_INVALID_ARGUMENT;
         // Both revisions store the exact entered coordinates. V3 refers to U601,
@@ -165,15 +170,23 @@ uint8_t controller_configuration_save(void)
         setup.base.payload_revision = saved.reference == IMU_MOUNT_BOARD_UNDERSIDE ? 4 : 3;
         setup.mount = imu_mount_pack(mount);
         length = MOUNTED_LENGTH;
+        if (setup.base.orientation)
+            setup.base.mount_reference = saved.reference == IMU_MOUNT_BOARD_UNDERSIDE ? MOUNT_BOARD : MOUNT_CHIP;
     }
+#else
+    if (!platform.is_initialized) return RESPONSE_PLATFORM_NOT_INITIALIZED;
+#endif
     // Keep existing record formats for every previously supported layout.
     // The front-wheel Omni record shares the v5 offsets, tagged separately.
     if (setup.base.orientation) {
-        if (mount.configured)
-            setup.base.mount_reference = saved.reference == IMU_MOUNT_BOARD_UNDERSIDE ? MOUNT_BOARD : MOUNT_CHIP;
         setup.base.payload_revision = setup.base.type == PLATFORM_OMNI ? SETUP_OMNI_ORIENTED : SETUP_MECANUM_ORIENTED;
     }
     if (!valid(&setup.base)) return RESPONSE_INVALID_ARGUMENT;
+#ifdef MP_V3_1
+    // A two-byte-address read probes the soldered part without modifying either slot.
+    uint8_t probe;
+    if (!hw_fram_read(0, &probe, sizeof(probe))) return RESPONSE_SENSOR_NOT_AVAILABLE;
+#endif
     return config_store_save(&setup, length) ? RESPONSE_OK : RESPONSE_INTERNAL_ERROR;
 }
 
@@ -201,15 +214,19 @@ void controller_configuration_restore(void)
     mounted_setup_t record = {0};
     uint16_t length = config_store_load_latest(&record, MOUNTED_LENGTH);
     saved_setup_t s = record.base;
-    imu_mount_config_t mount = {0};
     bool mounted = s.payload_revision == 3 || s.payload_revision == 4 ||
                    (has_mount_reference(s.payload_revision) && s.mount_reference != MOUNT_NONE);
+#if BOARD_HAS_IMU_MOUNTING
+    imu_mount_config_t mount = {0};
     bool board_reference = s.payload_revision == 4 ||
                            (has_mount_reference(s.payload_revision) && s.mount_reference == MOUNT_BOARD);
     if (length == MOUNTED_LENGTH && mounted) {
         mount = imu_mount_unpack(record.mount);
         if (record.mount.configured != 1 || !imu_mount_valid(&mount)) return;
     } else if (length != sizeof(s) || mounted) return;
+#else
+    if (mounted || length != sizeof(s)) return;
+#endif
     if (!valid(&s)) return;
     const hw_motor_interface_t *motor = get_motor_interface();
     uint8_t wheels = platform_motors(s.type);
@@ -255,8 +272,10 @@ void controller_configuration_restore(void)
 #if BOARD_HAS_FEEDBACK_SOURCE_SELECTOR
     feedback_restore_preference(s.feedback_preference);
 #endif
+#if BOARD_HAS_IMU_MOUNTING
     if (mount.configured && !imu_mount_restore_reference(&mount,
         board_reference ? IMU_MOUNT_BOARD_UNDERSIDE : IMU_MOUNT_CHIP)) goto rollback;
+#endif
     return;
 rollback:
 #if BOARD_HAS_FEEDBACK_SOURCE_SELECTOR

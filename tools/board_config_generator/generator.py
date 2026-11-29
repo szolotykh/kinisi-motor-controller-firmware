@@ -63,7 +63,7 @@ def entries(value, maximum, at, minimum=1):
 
 def validate(board):
     fields(board, ("schema_version", "board", "mcu", "buses", "motors", "encoders", "gpio", "status_leds"),
-           ("shared_pins", "temperature_sensors", "imu_sensors", "power", "usb_vbus_sense", "capabilities", "imu_geometry"))
+           ("shared_pins", "temperature_sensors", "imu_sensors", "power", "usb_vbus_sense", "capabilities", "imu_geometry", "fram"))
     integer(board["schema_version"], 1, 1, "schema_version")
     identity = board["board"]
     fields(identity, ("model", "revision", "build_define"), at="board")
@@ -149,10 +149,11 @@ def validate(board):
     for name, bus in board["buses"].items():
         require(re.fullmatch(r"[a-z][a-z0-9_]*", name), "buses: invalid bus name")
         require(isinstance(bus, dict), f"buses.{name}: expected an object")
-        if bus.get("peripheral") == "I2C3":
+        if bus.get("peripheral") in ("I2C1", "I2C3"):
             fields(bus, ("peripheral", "scl", "sda", "frequency_hz"), at=f"buses.{name}")
-            require(bus["scl"] == "PA8" and bus["sda"] == "PC9",
-                    f"buses.{name}: supported I2C route is I2C3 on PA8/PC9")
+            pin_pair = {"I2C1": ("PB8", "PB9"), "I2C3": ("PA8", "PC9")}[bus["peripheral"]]
+            require((bus["scl"], bus["sda"]) == pin_pair,
+                    f"buses.{name}: supported I2C route is {bus['peripheral']} on {pin_pair[0]}/{pin_pair[1]}")
             integer(bus["frequency_hz"], 100000, 100000, f"buses.{name}.frequency_hz")
             keys = ("scl", "sda")
         else:
@@ -166,6 +167,15 @@ def validate(board):
         for key in keys:
             pin(bus[key], f"buses.{name}.{key}")
 
+    fram = board.get("fram")
+    if "fram" in board:
+        fields(fram, ("type", "bus", "address", "capacity_bytes"), at="fram")
+        require(fram["type"] == "FM24CL64B", "fram: unsupported device")
+        integer(fram["address"], 0x50, 0x50, "fram.address")
+        integer(fram["capacity_bytes"], 8192, 8192, "fram.capacity_bytes")
+        require(isinstance(fram["bus"], str) and fram["bus"] in board["buses"], "fram: unknown bus")
+        require(board["buses"][fram["bus"]]["peripheral"] in ("I2C1", "I2C3"), "fram requires private I2C")
+        used_buses.add(fram["bus"])
     addresses = set()
     for sensor in entries(board.get("temperature_sensors", []), 4, "temperature_sensors", minimum=0):
         at = f"temperature_sensors.{sensor['id']}"
@@ -176,6 +186,7 @@ def validate(board):
         integer(sensor["address"], 0x48, 0x4B, at + ".address")
         require(sensor["address"] not in addresses, at + ".address: duplicate I2C address")
         addresses.add(sensor["address"])
+        require(not fram or sensor["bus"] == fram["bus"], "temperature and FRAM must share the private bus")
         used_buses.add(sensor["bus"])
 
     for sensor in entries(board.get("imu_sensors", []), 4, "imu_sensors", minimum=0):
@@ -295,6 +306,11 @@ def validate(board):
         require(len(actual) > 1 and sorted(item["users"]) == sorted(actual), f"shared_pins.{item['pin']}: must list exactly the conflicting users")
         require(isinstance(item["reason"], str) and bool(item["reason"].strip()), "shared_pins.reason: required")
         declared.add(item["pin"])
+    if fram:
+        private_bus = board["buses"][fram["bus"]]
+        for signal in ("scl", "sda"):
+            value = private_bus[signal]
+            require(len(pins[value]) == 1, f"pin {value} is shared with the private FRAM bus")
     for value, users in pins.items():
         require(len(users) == 1 or value in declared, f"pin {value} is shared by {', '.join(users)}; declare shared_pins explicitly")
     if board.get("power", {}).get("board_idle"):
@@ -354,7 +370,7 @@ def client_profile(board):
     return {
         **({"imu_geometry": board["imu_geometry"]} if "imu_geometry" in board else {}),
         "board": {"model": board["board"]["model"], "revision": board["board"]["revision"]},
-        "capabilities": {"fusion_experiment": board.get("capabilities", {}).get("fusion_experiment", False), "imu_tracking": board.get("capabilities", {}).get("imu_tracking", False), "feedback_source_selector": board.get("capabilities", {}).get("feedback_source_selector", False), "feedback_source_health": board.get("capabilities", {}).get("feedback_source_health", False), "imu_mounting": board.get("capabilities", {}).get("imu_mounting", False)},
+        "capabilities": {"configuration_persistence": "fram" in board, "fusion_experiment": board.get("capabilities", {}).get("fusion_experiment", False), "imu_tracking": board.get("capabilities", {}).get("imu_tracking", False), "feedback_source_selector": board.get("capabilities", {}).get("feedback_source_selector", False), "feedback_source_health": board.get("capabilities", {}).get("feedback_source_health", False), "imu_mounting": board.get("capabilities", {}).get("imu_mounting", False)},
         "power": {"driver_sleep": supports_driver_sleep(board),
                   "board_idle": board.get("power", {}).get("board_idle", False)},
         "resources": {
@@ -406,6 +422,7 @@ def render(boards):
         for key, number in zip(("MAJOR", "MINOR", "PATCH"), board["board"]["revision"].split(".")):
             identity.append(f"#define KINISI_BOARD_VERSION_{key} {number}")
         identity.append(f"#define KINISI_USB_VBUS_SENSING {int('usb_vbus_sense' in board)}")
+        identity.append(f"#define BOARD_HAS_CONFIGURATION_PERSISTENCE {int('fram' in board)}")
         identity.append(f"#define BOARD_HAS_FUSION_EXPERIMENT {int(board.get('capabilities', {}).get('fusion_experiment', False))}")
         if "imu_geometry" in board:
             for axis, value in zip("XYZ", board["imu_geometry"]["underside_center_to_imu_um"]):
@@ -430,13 +447,18 @@ def render(boards):
                              ("IMU_SENSORS", board.get("imu_sensors", []))):
             hardware.append(f"#define NUMBER_{count} {len(items)}")
         sensors = board.get("temperature_sensors", [])
+        if "fram" in board:
+            hardware += [f"#define FRAM_ADDRESS 0x{board['fram']['address']:02X}U",
+                         f"#define FRAM_CAPACITY_BYTES {board['fram']['capacity_bytes']}U"]
+        if sensors or "fram" in board:
+            device = sensors[0] if sensors else board["fram"]
+            bus = board["buses"][device["bus"]]
+            hardware += [f"#define PRIVATE_I2C_CLK_ENABLE() __HAL_RCC_{bus['peripheral']}_CLK_ENABLE()",
+                         "static const i2c_bus_info_t private_i2c_info = {",
+                         f"    .instance = {bus['peripheral']}, .alternate = GPIO_AF4_{bus['peripheral']}, .frequencyHz = {bus['frequency_hz']}U,",
+                         f"    .scl = {gpio(bus['scl'])}, .sda = {gpio(bus['sda'])}", "};"]
         if sensors:
-            bus = board["buses"][sensors[0]["bus"]]
-            hardware += [f"#define TEMPERATURE_I2C_CLK_ENABLE() __HAL_RCC_{bus['peripheral']}_CLK_ENABLE()",
-                         "static const i2c_bus_info_t temperature_i2c_info = {",
-                         f"    .instance = {bus['peripheral']}, .alternate = GPIO_AF4_I2C3, .frequencyHz = {bus['frequency_hz']}U,",
-                         f"    .scl = {gpio(bus['scl'])}, .sda = {gpio(bus['sda'])}", "};",
-                         "static const temperature_sensor_info_t temperature_sensor_info[NUMBER_TEMPERATURE_SENSORS] = {"]
+            hardware += ["static const temperature_sensor_info_t temperature_sensor_info[NUMBER_TEMPERATURE_SENSORS] = {"]
             hardware += [f"    [{s['id']}] = {{.type = TEMPERATURE_SENSOR_TMP102, .address = 0x{s['address']:02X}U}}," for s in sensors]
             hardware.append("};")
         imus = board.get("imu_sensors", [])

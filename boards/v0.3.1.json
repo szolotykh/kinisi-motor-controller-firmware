@@ -8,7 +8,14 @@
   "mcu": {
     "part": "STM32F405RGT6"
   },
-  "buses": {},
+  "buses": {
+    "private_i2c": {
+      "peripheral": "I2C1",
+      "scl": "PB8",
+      "sda": "PB9",
+      "frequency_hz": 100000
+    }
+  },
   "motors": {
     "control_model": "pwm",
     "pwm_frequency_hz": 100000,
@@ -114,43 +121,43 @@
   "gpio": [
     {
       "id": 0,
-      "pin": "PB13"
+      "pin": "PC0"
     },
     {
       "id": 1,
-      "pin": "PB12"
+      "pin": "PC1"
     },
     {
       "id": 2,
-      "pin": "PC10"
-    },
-    {
-      "id": 3,
-      "pin": "PC11"
-    },
-    {
-      "id": 4,
       "pin": "PB5"
     },
     {
-      "id": 5,
+      "id": 3,
       "pin": "PB4"
     },
     {
-      "id": 6,
+      "id": 4,
       "pin": "PD2"
     },
     {
-      "id": 7,
+      "id": 5,
       "pin": "PC12"
     },
     {
+      "id": 6,
+      "pin": "PB13"
+    },
+    {
+      "id": 7,
+      "pin": "PB12"
+    },
+    {
       "id": 8,
-      "pin": "PB9"
+      "pin": "PC10"
     },
     {
       "id": 9,
-      "pin": "PB8"
+      "pin": "PC11"
     }
   ],
   "status_leds": [
@@ -163,5 +170,11 @@
   "usb_vbus_sense": "PA9",
   "power": {
     "board_idle": true
+  },
+  "fram": {
+    "type": "FM24CL64B",
+    "bus": "private_i2c",
+    "address": 80,
+    "capacity_bytes": 8192
   }
 }

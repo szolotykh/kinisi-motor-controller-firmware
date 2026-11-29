@@ -13,6 +13,7 @@
   "power": {
     "board_idle": true
   },
+  "fram": {"type": "FM24CL64B", "bus": "sensor_i2c", "address": 80, "capacity_bytes": 8192},
   "buses": {
     "imu_spi": {
       "peripheral": "SPI2",

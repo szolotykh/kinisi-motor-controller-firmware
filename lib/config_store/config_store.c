@@ -1,7 +1,7 @@
 #include "config_store.h"
 #include "board_revision.h"
 
-#ifdef MP_V4
+#if BOARD_HAS_CONFIGURATION_PERSISTENCE
 #include <stddef.h>
 #include <string.h>
 #include "hw_fram.h"

@@ -130,12 +130,12 @@ Test with `python test/test_initialization/run_tests.py` (set `CC` if needed),
 then build with `pio run -e genericSTM32F405RG`. Hardware exchange validation
 over USB/I2C remains required. Client SDK integration is separate work.
 
-## v0.4 configuration at startup
+## Saved configuration at startup
 
-On v0.4, protocol 2.14 adds `SAVE_CONFIGURATION` and
+Mini v0.4 (protocol 2.14+) and Nano 1.0 model 1 board 0.3.1 (protocol 2.27+) support `SAVE_CONFIGURATION` and
 `GET_CONFIGURATION_FIELD`. Initialize the platform, apply the desired settings,
 and issue Save after READY. The empty success reply confirms a durable record.
-A storage error returns `INTERNAL_ERROR`. A timeout leaves the outcome unknown.
+On Nano, an unreachable FRAM returns `SENSOR_NOT_AVAILABLE`. Journal transfer or verification failures return `INTERNAL_ERROR`. A timeout leaves the outcome unknown.
 Reconnect, check the running setup and repeat Save if it is still the intended setup.
 
 At cold startup the command task reads the FM24CL64B before starting either
@@ -145,7 +145,7 @@ INIT handshake on a running board preserves edits made since the last Save.
 Read the running geometry and directions with `GET_CONFIGURATION_FIELD` and
 the applied frequency with `GET_PWM_FREQUENCY`.
 
-Protocol 2.23 also saves the explicit IMU installation and allows a mount to
+On Mini, protocol 2.23 also saves the explicit IMU installation and allows a mount to
 be saved before platform initialization. Use `GET_BOARD_MOUNT` on protocol 2.24+ to read the PCB underside center.
 The revision 4 payload retains those operator-entered board coordinates. The
 revision 3 payload retains coordinates entered through the 2.23 chip-reference

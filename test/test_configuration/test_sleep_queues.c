@@ -12,7 +12,7 @@
 #include <stdbool.h>
 
 message_queue_t CommandQueue, I2CCommandQueue;
-#ifdef MP_V3_1
+#ifdef KINISI_CONFIGURATION_REAL_USB
 extern USBD_HandleTypeDef hUsbDeviceFS;
 extern unsigned usb_starts, usb_stops;
 extern bool vbus_present;
@@ -70,7 +70,7 @@ static controller_command_t speed(unsigned id, double value) {
     return (controller_command_t){.commandType=SET_MOTOR_SPEED, .message_id=id,
         .properties.set_motor_speed={.motor_index=3, .pwm=value}};
 }
-#ifdef MP_V3_1
+#ifdef KINISI_CONFIGURATION_REAL_USB
 // Exercise real VBUS processing and both real sessions. CDC transfers model
 // host frames. The idle hook's simulated IRQ returns without changing the mode.
 void check_idle_hook(bool expected);
@@ -191,7 +191,7 @@ static void next_turn(uint32_t ms) {
     if (counter_outage) {assert(ticks++<100);counter_queue_turn();return;}
 #endif
     assert(!masked && ms == 1 && ++ticks < 100);
-#ifdef MP_V3_1
+#ifdef KINISI_CONFIGURATION_REAL_USB
     if (usb_lifecycle) { usb_idle_turn(); return; }
 #endif
     const unsigned other = 1 - stale_bus;

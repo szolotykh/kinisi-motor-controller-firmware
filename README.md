@@ -94,7 +94,7 @@ pio run -e v0_1 -e v0_2 -e v0_3 -e genericSTM32F405RG_v0_3_1 -e v0_4
 ```
 
 The original `genericSTM32F405RG` target builds v0.3.0. Nano uses
-`genericSTM32F405RG_v0_3_1` for its different motor 3 and USB wiring. Builds reject conflicting
+`genericSTM32F405RG_v0_3_1` for its motor 3 and USB wiring, ten J101 GPIOs and U603 configuration storage. See [Nano 1.0 wiring and setup](docs/nano-1.0.md). Builds reject conflicting
 board selections and an MCU that does not match the selected JSON definition.
 
 ## Running Tests

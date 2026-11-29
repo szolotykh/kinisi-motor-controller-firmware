@@ -37,6 +37,9 @@ with tempfile.TemporaryDirectory() as folder:
                     'test/test_imu_only/test_imu_only.c', '-lm', '-o', str(imu_test)], cwd=root, check=True)
     subprocess.run([str(imu_test)], check=True)
     for revision in (2, 3, "3_1", 4):
+        define = f"-DMP_V{revision}"
+        out = Path(folder) / str(revision)
+        out.mkdir()
         binary = out / f'configuration_v{revision}.exe'
         usb_objects = []
         usb_flags = []
@@ -47,13 +50,13 @@ with tempfile.TemporaryDirectory() as folder:
             # narrower motor, clock and RTOS doubles.
             for src in ('lib/usb/usb_device.c', 'test/test_configuration/nano_usb_stack.c'):
                 obj = out / (Path(src).stem + '.o')
-                subprocess.run([compiler, '-std=c11', '-Wall', '-Wextra', '-Werror', '-DMP_V3_1',
+                subprocess.run([compiler, '-std=c11', '-Wall', '-Wextra', '-Werror', define,
                                 '-Itest/test_usb_vbus/stubs', '-Ilib/usb', '-Iinclude', '-Ilib/utils/src',
                                 '-c', src, '-o', str(obj)], cwd=root, check=True)
                 usb_objects.append(str(obj))
         subprocess.run([compiler, '-std=gnu11', '-Wall', '-Wextra', '-Werror',
                         '-Wno-unused-parameter', '-Wno-unused-variable', '-Wno-error=absolute-value',
-                        f'-DMP_V{revision}', '-DMOTOR_CONTROL_MODEL_ENABLE_DIRECTION=2',
+                        define, '-DMOTOR_CONTROL_MODEL_ENABLE_DIRECTION=2',
                         f'-DBOARD_HAS_DRIVER_SLEEP={int(revision != 2)}',
                         f'-DBOARD_HAS_DRV8870_SLEEP={int(revision in (3, "3_1"))}',
                         '-include', 'board_revision.h',
@@ -148,8 +151,18 @@ with tempfile.TemporaryDirectory() as folder:
                 run('idle-policy', out / 'unused.fram', 1)
                 run('idle-reboot', out / 'unused.fram', 1)
                 print(f'PASS MP_V{revision} shallow idle, independent sleep, interrupted wakes and stale drive/brake')
-            print(f'PASS MP_V{revision} power capability, transport gates and no FRAM access')
-            continue
+            if revision != "3_1":
+                print(f'PASS MP_V{revision} power capability, transport gates and no FRAM access')
+                continue
+            run("missing-fram", out / "unused.fram", 1)
+            run("nano-front-save", out / "nano-front.fram", 0)
+            run("nano-front-restore", out / "nano-front.fram", 0)
+            run("nano-mirrored-save", out / "nano-mirrored.fram", 0)
+            run("nano-mirrored-restore", out / "nano-mirrored.fram", 0)
+            foreign = out / "foreign.fram"
+            shutil.copyfile(root / "test/test_configuration/fixtures/mecanum.fram", foreign)
+            run("blank", foreign, 3)
+            print("PASS Nano missing storage, typed errors, oriented setup and foreign identity rejection")
         for bus in (0, 1):
             run('sleep-queues', out / 'unconfigured.fram', bus)
             run('idle-queues', out / 'unconfigured.fram', bus)

@@ -30,7 +30,7 @@ static double encoder_scale[4], output[4];
 static unsigned motion_writes, tasks_started, fram_writes, fram_reads, braked_mask;
 static int write_budget = -1, failed_motor = -1, failed_encoder = -1;
 static uint32_t frequency = 100000;
-static bool driver_sleep, fail_driver_transition;
+static bool driver_sleep, fail_driver_transition, fram_missing;
 bool hw_motor_outputs_stopped(void) {
     return !braked_mask && !output[0] && !output[1] && !output[2] && !output[3];
 }
@@ -51,8 +51,9 @@ void check_idle_preemption(void);
 bool hw_fram_read(uint16_t address, void *data, uint16_t length)
 {
     assert((size_t)address + length <= sizeof(fram));
-    memcpy(data, fram + address, length);
     fram_reads++;
+    if (fram_missing) return false;
+    memcpy(data, fram + address, length);
     return true;
 }
 
@@ -377,7 +378,7 @@ static void sleep_policy(bool board)
     }
     configure(PLATFORM_DIFFERENTIAL);
     request((controller_command_t){.commandType=SAVE_CONFIGURATION},
-        BOARD_HAS_DRV8870_SLEEP ? RESPONSE_SENSOR_NOT_AVAILABLE : RESPONSE_OK);
+        BOARD_HAS_CONFIGURATION_PERSISTENCE ? RESPONSE_OK : RESPONSE_SENSOR_NOT_AVAILABLE);
     unsigned writes = fram_writes;
     request((controller_command_t){.commandType=INITIALIZE_MOTOR_CONTROLLER,
         .properties.initialize_motor_controller={3,1,3,1,803.5,1,0,0,10}}, RESPONSE_OK);
@@ -537,10 +538,31 @@ int main(int argc, char **argv)
     if (!strcmp(mode, "driver-fault")) failed_motor = 1;
     if (!strcmp(mode, "encoder-fault")) failed_encoder = 2;
     if (!strcmp(mode,"mounted-boot-fail")) fail_mutex_create=1;
+    fram_missing = !strcmp(mode, "missing-fram");
     controller_configuration_restore(); // same cold-boot entry point used before transport initialization
     assert(!tasks_started && !motion_writes && !fram_writes);
     for (int i = 0; i < 4; ++i) assert(output[i] == 0);
     connect();
+    if (fram_missing) {
+        assert(fram_reads && !fram_writes && !platform.is_initialized);
+        configure(type);
+        request((controller_command_t){.commandType=SAVE_CONFIGURATION}, RESPONSE_SENSOR_NOT_AVAILABLE);
+        verify(type);
+        assert(!fram_writes);
+        return 0;
+    }
+    if (!strncmp(mode,"nano-",5)) {
+        bool front = strstr(mode,"front") != NULL;
+        if (strstr(mode,"save")) {
+            request(front ? oriented_omni() : oriented_mecanum(.4,.29), RESPONSE_OK);
+            request((controller_command_t){.commandType=SAVE_CONFIGURATION}, RESPONSE_OK);
+            file = fopen(path, "wb");
+            assert(file && fwrite(fram,1,sizeof(fram),file) == sizeof(fram) && fclose(file)==0);
+        } else {
+            assert(field(front ? 8 : 7, 0)==1 && !platform_is_controller_running() && !platform_is_odometry_enabled());
+        }
+        return 0;
+    }
     if (!strcmp(mode,"omni-policy")) { omni_policy(); return 0; }
     if (!strcmp(mode,"roller-policy")) { roller_policy(); return 0; }
 #if BOARD_HAS_IMU_MOUNTING
@@ -674,9 +696,15 @@ int main(int argc, char **argv)
             request((controller_command_t){.commandType=GET_DRIVER_SLEEP}, RESPONSE_SENSOR_NOT_AVAILABLE);
             request((controller_command_t){.commandType=SET_DRIVER_SLEEP, .properties.set_driver_sleep={1}}, RESPONSE_SENSOR_NOT_AVAILABLE);
         }
-        request((controller_command_t){.commandType=SAVE_CONFIGURATION}, RESPONSE_SENSOR_NOT_AVAILABLE);
-        request((controller_command_t){.commandType=GET_CONFIGURATION_FIELD}, RESPONSE_SENSOR_NOT_AVAILABLE);
-        assert(platform_is_initialized() && !fram_writes && !fram_reads);
+        assert(platform_is_initialized());
+        if (BOARD_HAS_CONFIGURATION_PERSISTENCE) {
+            assert(field(0,0) == PLATFORM_DIFFERENTIAL && fram_reads && !fram_writes);
+            request((controller_command_t){.commandType=SAVE_CONFIGURATION}, RESPONSE_OK);
+        } else {
+            request((controller_command_t){.commandType=SAVE_CONFIGURATION}, RESPONSE_SENSOR_NOT_AVAILABLE);
+            request((controller_command_t){.commandType=GET_CONFIGURATION_FIELD}, RESPONSE_SENSOR_NOT_AVAILABLE);
+            assert(!fram_writes && !fram_reads);
+        }
         check_frequency(25000);
         assert(encoder_scale[3] == 803.5 && reversed_motor[3]);
         return 0;

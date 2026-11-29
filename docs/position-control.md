@@ -38,7 +38,7 @@ Use `INITIALIZE_OMNI_PLATFORM_ORIENTED` and append the orientation byte to the
 original initializer fields. The complete request is 35 bytes. Reading
 `GET_CONFIGURATION_FIELD(8, 0)` returns the current Omni orientation on any
 2.26 board running that preset. The original `INITIALIZE_OMNI_PLATFORM` selects
-REAR. On v0.4, `SAVE_CONFIGURATION` persists the selected layout across restarts.
+REAR. On Mini v0.4 and Nano v0.3.1 (protocol 2.27+), `SAVE_CONFIGURATION` persists the selected layout across restarts.
 Earlier saved Omni configurations restore as REAR.
 
 ## Mecanum roller orientation
@@ -57,7 +57,7 @@ Velocity control and encoder odometry use the same lever. Open-loop yaw uses its
 requested duty direction.
 
 Read the running layout with `GET_CONFIGURATION_FIELD(7, 0)` on any protocol 2.25 board with a
-configured mecanum platform. An explicit `SAVE_CONFIGURATION` on v0.4 also saves the layout.
+configured mecanum platform. An explicit `SAVE_CONFIGURATION` saves the layout on Mini v0.4 and Nano v0.3.1 (protocol 2.27+).
 Configurations saved by earlier firmware restore as STANDARD.
 
 ## Motor commands

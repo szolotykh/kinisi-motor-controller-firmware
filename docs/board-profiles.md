@@ -98,6 +98,15 @@ Board-wide `pwm_frequency` exposes `default_hz` and `supported_hz`. See
 [motor PWM frequency](motor-pwm-frequency.md) for command behavior and lifetime.
 See [motor-driver sleep](driver-sleep.md) for the board-wide inhibit and wake behavior.
 
+## Configuration persistence
+
+`capabilities.configuration_persistence` is true for Mini v0.4 and Nano 1.0
+(model 1, board 0.3.1). After INIT, require protocol 2.14+ for Mini or 2.27+
+for Nano before enabling explicit Save and complete configuration readback.
+Earlier v0.3.0 boards have no configuration storage. The profile describes the
+fitted hardware. An unresponsive Nano storage device returns
+`SENSOR_NOT_AVAILABLE` when saving an initialized platform.
+
 ## Mini IMU geometry
 
 The Mini v0.4 public profile includes `imu_geometry.underside_center_to_imu_um`, a three-element signed array in board X, Y, Z order. Its values come from the Mini board configuration. Applications can rotate this vector to display U601 relative to the center of the PCB underside. Protocol 2.24 installers supply the board-center pose through the board-mount commands. [Installation reference](imu-mounting.md)

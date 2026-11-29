@@ -34,7 +34,7 @@ update event loads the prescaler and zero-duty compares together. The period rem
 Uninitialized motors use the selected frequency when initialized later.
 
 The selected frequency survives motor initialization, INIT, and disconnect/reconnect.
-At boot, v0.4 with protocol 2.14 or newer restores the frequency from a valid
+At boot, Mini v0.4 (protocol 2.14+) and Nano 1.0 v0.3.1 (protocol 2.27+) restore the frequency from a valid
 explicitly saved platform setup. All boards otherwise use their boot default
 (100 kHz in the supplied definitions). The motors
 remain stopped after an update until explicitly commanded. Driver configuration,

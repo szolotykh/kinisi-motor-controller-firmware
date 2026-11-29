@@ -99,6 +99,8 @@ class BoardConfigTests(unittest.TestCase):
             self.assertEqual(profile["resources"]["encoders"], len(board["encoders"]))
             self.assertEqual(profile["resources"]["gpio"], len(board["gpio"]))
             self.assertEqual(profile["resources"]["status_leds"], len(board["status_leds"]))
+            self.assertEqual(profile["capabilities"]["configuration_persistence"],
+                             board["board"]["revision"] in ("0.3.1", "0.4.0"))
             keys = set()
             def collect(value):
                 if isinstance(value, dict):
@@ -138,6 +140,19 @@ class BoardConfigTests(unittest.TestCase):
         self.assertEqual(second_input, dict(pin="PA10", timer="TIM1", channel=3, complementary=False))
         second_input.update(pin="PA9", channel=2)
         self.reject(nano, "PA9 is reserved by firmware for USB_OTG_FS_VBUS")
+
+    def test_nano_fram_wiring_and_exclusive_pins(self):
+        nano = copy.deepcopy(g.select_build_board(self.boards, {"MP_V3_1"}, "stm32f405rg"))
+        self.assertEqual(nano["buses"]["private_i2c"],
+                         dict(peripheral="I2C1", scl="PB8", sda="PB9", frequency_hz=100000))
+        self.assertEqual(nano["fram"], dict(type="FM24CL64B", bus="private_i2c", address=80, capacity_bytes=8192))
+        for key, value in (("type", "EEPROM"), ("address", 81), ("capacity_bytes", 8193), ("bus", "J102")):
+            board = copy.deepcopy(nano)
+            board["fram"][key] = value
+            self.reject(board, "fram")
+        nano["gpio"][0]["pin"] = "PB9"
+        nano["shared_pins"] = [dict(pin="PB9", users=["gpio.0","buses.private_i2c.sda"], reason="GPIO alias")]
+        self.reject(nano, "private FRAM bus")
 
     def test_pwm_options(self):
         for board in g.load_boards(ROOT / "boards"):
@@ -452,6 +467,8 @@ class BoardConfigTests(unittest.TestCase):
                 del board["temperature_sensors"]
             else:
                 board["temperature_sensors"] = sensor_list
+            g.validate(board)  # FRAM still uses I2C3 after removing TMP102.
+            del board["fram"]
             self.reject(board, "unused bus definition")
             del board["buses"]["sensor_i2c"]
             g.validate(board)

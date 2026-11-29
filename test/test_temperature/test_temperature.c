@@ -8,7 +8,14 @@
 GPIO_TypeDef test_ports[5];
 TIM_TypeDef test_timers[12];
 
-#if NUMBER_TEMPERATURE_SENSORS > 0
+#if BOARD_HAS_CONFIGURATION_PERSISTENCE
+#ifdef MP_V3_1
+#define EXPECT_I2C I2C1
+#define EXPECT_AF GPIO_AF4_I2C1
+#else
+#define EXPECT_I2C I2C3
+#define EXPECT_AF GPIO_AF4_I2C3
+#endif
 static uint32_t tick;
 static unsigned init_calls, deinit_calls, writes, reads, gpio_calls, clock_calls;
 static bool fail_init, fail_write, fail_read;
@@ -28,19 +35,23 @@ GPIO_PinState HAL_GPIO_ReadPin(GPIO_TypeDef *port, uint16_t pin)
     return port->ODR & pin ? GPIO_PIN_SET : GPIO_PIN_RESET;
 }
 void test_i2c_clock_enable(void) { ++clock_calls; }
-void rcc_gpio_clk_enable(GPIO_TypeDef *port) { assert(port == GPIOA || port == GPIOC); }
+void rcc_gpio_clk_enable(GPIO_TypeDef *port) { assert(port == private_i2c_info.scl.port || port == private_i2c_info.sda.port); }
 void HAL_GPIO_Init(GPIO_TypeDef *port, GPIO_InitTypeDef *gpio)
 {
+#ifdef MP_V3_1
+    assert(port == GPIOB && (gpio->Pin == GPIO_PIN_8 || gpio->Pin == GPIO_PIN_9));
+#else
     assert((port == GPIOA && gpio->Pin == GPIO_PIN_8) ||
            (port == GPIOC && gpio->Pin == GPIO_PIN_9));
+#endif
     assert((gpio->Mode == GPIO_MODE_AF_OD || gpio->Mode == GPIO_MODE_OUTPUT_OD) && gpio->Pull == GPIO_NOPULL);
-    if (gpio->Mode == GPIO_MODE_AF_OD) assert(gpio->Alternate == GPIO_AF4_I2C3);
+    if (gpio->Mode == GPIO_MODE_AF_OD) assert(gpio->Alternate == EXPECT_AF);
     ++gpio_calls;
 }
 HAL_StatusTypeDef HAL_I2C_Init(I2C_HandleTypeDef *bus)
 {
     ++init_calls;
-    assert(bus->Instance == I2C3 && bus->Init.ClockSpeed == 100000);
+    assert(bus->Instance == EXPECT_I2C && bus->Init.ClockSpeed == 100000);
     assert(bus->Init.AddressingMode == I2C_ADDRESSINGMODE_7BIT);
     assert(bus->Init.OwnAddress1 == 0 && bus->Init.OwnAddress2 == 0);
     assert(bus->Init.DutyCycle == I2C_DUTYCYCLE_2);
@@ -51,14 +62,14 @@ HAL_StatusTypeDef HAL_I2C_Init(I2C_HandleTypeDef *bus)
 }
 HAL_StatusTypeDef HAL_I2C_DeInit(I2C_HandleTypeDef *bus)
 {
-    assert(bus->Instance == I2C3);
+    assert(bus->Instance == EXPECT_I2C);
     ++deinit_calls;
     return HAL_OK;
 }
 static void check_transfer(I2C_HandleTypeDef *bus, uint16_t address,
                            uint16_t size, uint16_t length, uint32_t timeout)
 {
-    assert(bus->Instance == I2C3); // Never use the external I2C2 transport.
+    assert(bus->Instance == EXPECT_I2C); // Never use the external I2C2 transport.
     assert(address == 0x90); // Never access the FRAM at 0x50 (shifted 0xA0).
     assert(size == I2C_MEMADD_SIZE_8BIT && length == 2 && timeout == 10);
 }
@@ -66,7 +77,7 @@ HAL_StatusTypeDef HAL_I2C_Mem_Write(I2C_HandleTypeDef *bus, uint16_t address,
         uint16_t reg, uint16_t size, uint8_t *data, uint16_t length, uint32_t timeout)
 {
     if (address == 0xa0) {
-        assert(bus->Instance == I2C3 && size == I2C_MEMADD_SIZE_16BIT && timeout == 50);
+        assert(bus->Instance == EXPECT_I2C && size == I2C_MEMADD_SIZE_16BIT && timeout == 50);
         assert((size_t)reg + length <= sizeof(fram));
         if (fail_write) return HAL_ERROR;
         memcpy(fram + reg, data, length);
@@ -81,7 +92,7 @@ HAL_StatusTypeDef HAL_I2C_Mem_Read(I2C_HandleTypeDef *bus, uint16_t address,
         uint16_t reg, uint16_t size, uint8_t *data, uint16_t length, uint32_t timeout)
 {
     if (address == 0xa0) {
-        assert(bus->Instance == I2C3 && size == I2C_MEMADD_SIZE_16BIT && timeout == 50);
+        assert(bus->Instance == EXPECT_I2C && size == I2C_MEMADD_SIZE_16BIT && timeout == 50);
         assert((size_t)reg + length <= sizeof(fram));
         if (fail_read) return HAL_ERROR;
         memcpy(data, fram + reg, length);
@@ -181,7 +192,20 @@ int main(int argc, char **argv)
     assert(gpio_calls == (init_calls + deinit_calls) * 2 && clock_calls == init_calls);
 #else
     (void)argc; (void)argv;
-    // No HAL I2C functions are linked in these builds; any hardware access fails linking.
+#ifdef MP_V3_1
+    hw_temperature_init();
+    assert(!init_calls && !writes && !reads);
+    expect_status(HW_TEMPERATURE_UNAVAILABLE);
+    uint8_t value_at_end = 0x7a, readback = 0;
+    fail_read = true;
+    assert(!hw_fram_read(0, &readback, 1)); // Missing chip / failed address phase.
+    fail_read = false;
+    assert(hw_fram_write(8191, &value_at_end, 1));
+    assert(hw_fram_read(8191, &readback, 1) && readback == value_at_end);
+    assert(!hw_fram_write(8191, &value_at_end, 2) && !hw_fram_read(8192, &readback, 1));
+    assert(init_calls == 2 && deinit_calls == 1 && !writes && !reads);
+#endif
+    // Boards without TMP102 always report unavailable.
     hw_temperature_init();
     double value = 999;
     assert(hw_temperature_read(0, &value) == HW_TEMPERATURE_UNAVAILABLE);
