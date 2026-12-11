@@ -7,6 +7,7 @@
 #include "hw_timers.h"
 #include "hw_config.h"
 #include "stm32f4xx_hal.h"
+#include "encoder_timer_sampling.h"
 
 extern void Error_Handler(void);
 
@@ -214,4 +215,10 @@ void HAL_TIM_Encoder_MspDeInit(TIM_HandleTypeDef* htim_encoder)
         HAL_GPIO_DeInit(encoder_configuration.portA, encoder_configuration.pinA);
     	HAL_GPIO_DeInit(encoder_configuration.portB, encoder_configuration.pinB);
     }
+}
+
+bool hw_encoder_sampling_valid(uint8_t i)
+{
+    if (i>=NUMBER_ENCODERS || !encoder_status[i].is_initialized) return false;
+    return encoder_timer_sampling_valid(encoder_info[i].timer);
 }

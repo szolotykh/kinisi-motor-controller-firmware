@@ -8,11 +8,13 @@ typedef struct {
     double wheel_diameter;
     double length;
     double width;
+    uint8_t roller_orientation;
 } mecanum_platform_settings_t;
 
 typedef struct {
     double wheel_diameter;
     double robot_radius;
+    uint8_t wheel_orientation;
 } omni_platform_settings_t;
 
 typedef struct {
