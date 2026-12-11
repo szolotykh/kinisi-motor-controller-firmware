@@ -60,9 +60,9 @@ void differential_platform_set_target_velocity(platform_velocity_t platform_targ
     double V0 = platform_target_velocity.x - platform_target_velocity.t * differential_config.wheel_base / 2.0;
     double V1 = platform_target_velocity.x + platform_target_velocity.t * differential_config.wheel_base / 2.0;
 
-    const hw_motor_interface_t* motors = get_motor_interface();
-    motors->set_speed(MOTOR0, V0);
-    motors->set_speed(MOTOR1, V1);
+    uint8_t indexes[] = {MOTOR0, MOTOR1};
+    double speeds[] = {V0 / differential_config.wheel_radius, V1 / differential_config.wheel_radius};
+    controllers_manager_set_target_speed_multiple(indexes, speeds, 2);
 }
 
 platform_odometry_t differential_platform_update_odometry(uint8_t* motor_indexes, double* velocities, uint8_t motor_count)
@@ -114,6 +114,11 @@ void initialize_differential_platform(
     motors->initialize(MOTOR0, isReversed0);
     motors->initialize(MOTOR1, isReversed1);
 
+    if (!platform_check_motor_initialization(BMOTOR0 | BMOTOR1)) {
+        differential_config.is_initialized = 0;
+        return;
+    }
+
     if (encoder_resolution > 0)
     {
         // Encoder direction configured independently of the motor.
@@ -136,6 +141,8 @@ void initialize_differential_platform(
     platform.initialize_platform_odometry = initialize_differential_platform_odometry;
     platform.update_platform_odometry = differential_platform_update_odometry;
     platform.motor_mask = BMOTOR0 | BMOTOR1;
+    platform.type = PLATFORM_DIFFERENTIAL;
+    platform.encoder_reverse_mask = isEncoderReversed0 | (isEncoderReversed1 << 1);
     platform.properties.differential.wheel_diameter = wheel_diameter;
     platform.properties.differential.wheel_base = wheel_base;
     platform.is_initialized = 1;

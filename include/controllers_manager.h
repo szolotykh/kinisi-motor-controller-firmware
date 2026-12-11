@@ -1,5 +1,6 @@
 //------------------------------------------------------------
 // File name: controllers_manager.h
+// Description: Manage per-motor closed-loop controllers and query their running state.
 //------------------------------------------------------------
 #pragma once
 
@@ -7,12 +8,29 @@
 #include "hw_encoder.h"
 #include <pid_controller.h>
 #include "commands.h"
+#include "position_controller.h"
+
+// Position initialization requires a running velocity controller. Angles are
+// continuous radians in its configured encoder frame, with zero at initialization.
+uint8_t controllers_manager_initialize_position(uint8_t index, position_settings_t settings);
+uint8_t controllers_manager_set_position(uint8_t index, double radians);
+uint8_t controllers_manager_reset_position(uint8_t index);
+uint8_t controllers_manager_get_position(uint8_t index, double *radians);
+uint8_t controllers_manager_encoder_mask(uint8_t i);
+void controllers_manager_stop_encoder(uint8_t encoder_index);
 
 // Define motor identifiers as bit masks
 #define BMOTOR0 0x01 // 0000 0001
 #define BMOTOR1 0x02 // 0000 0010
 #define BMOTOR2 0x04 // 0000 0100
 #define BMOTOR3 0x08 // 0000 1000
+
+/**
+ * @brief Query whether the selected motor has an active closed-loop controller.
+ * @return Nonzero for RUN; zero for an invalid index, absent manager, or stopped controller.
+ * @note Reads controller state under its mutex when available.
+ */
+uint8_t controllers_manager_is_running(uint8_t motor_index);
 
 /*
 Initialize controller for single motor
@@ -25,8 +43,9 @@ Parameters:
     is_reversed: If true, the motor is reversed
     encoder_resolution: Encoder resolution in pulses per revolution
     integral_limit: Integral limit must be positive. If negative or zero, integral limit is disabled
+Returns RESPONSE_OK, or RESPONSE_INTERNAL_ERROR if the motor cannot initialize.
 */
-void controllers_manager_initialize_controller(uint8_t motor_index, uint8_t encoder_index, double kp, double ki, double kd, bool is_reversed, bool is_encoder_reversed, double encoder_resolution, double integral_limit);
+uint8_t controllers_manager_initialize_controller(uint8_t motor_index, uint8_t encoder_index, double kp, double ki, double kd, bool is_reversed, bool is_encoder_reversed, double encoder_resolution, double integral_limit);
 
 /* Initialize controller for multiple motors
 Parameters:
@@ -130,3 +149,7 @@ Returns:
 uint16_t controllers_manager_get_frequency();
 
 
+
+// Coast and suspend selected wheel PIDs until an explicit fresh target releases them.
+void controllers_manager_feedback_hold(uint8_t mask, bool hold);
+bool controllers_manager_hold_if_stopped(uint8_t mask);

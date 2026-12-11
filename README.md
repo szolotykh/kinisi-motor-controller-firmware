@@ -11,6 +11,31 @@ Discription of commands can be find [here](commands.md). \
 JavaScript code and client with UI interface to control motor controller can be find [here](https://github.com/szolotykh/jskinisi).\
 Python code to control motor controller can be find [here](https://github.com/szolotykh/pykinisi).
 
+API v2 is not compatible with API v1. Clients must support API v2 to use this firmware.
+
+## Communication protocol versions
+
+The communication protocol uses `major.minor.patch`. A major release introduces
+breaking changes, a minor release adds features while preserving existing
+commands, and a patch release provides compatible fixes. The client and firmware
+must support the same protocol major; the firmware must also meet the client's
+minimum required minor. Optional commands are checked against the firmware's
+reported protocol version. Patch differences do not block connection.
+
+Board revision, client library release and firmware build identity are separate
+from the communication protocol version. See the
+[protocol versioning policy](docs/initialization.md#protocol-versioning-and-compatibility)
+for command evolution rules and compatibility examples.
+
+Board definitions also generate a compact [client profile bundle](docs/board-profiles.md)
+for resource counts and hardware features. Clients select a profile using the
+board identity reported during initialization and check protocol support separately.
+
+See [position control](docs/position-control.md) and [velocity PID tuning](docs/velocity-pid.md) for setup details.
+
+See [motor current sensing](docs/current-sensing.md) for measurements and
+[motor fault reporting](docs/motor-faults.md) for driver diagnostics.
+
 ## Generating Commands from commands.json
 
 To generate commands from `commands.json`, follow these steps:
@@ -43,6 +68,34 @@ To build the project for the `genericSTM32F405RG` configuration, follow these st
     ```
 
 This command will build the project for the `genericSTM32F405RG` configuration.
+
+For board v0.4 (STM32F405VGT6), use `pio run -e v0_4`. The original
+`genericSTM32F405RG` environment selects v0.3. See
+[board v0.4 support](docs/board-v0.4.md) for motor configuration and validation.
+
+## Board configuration
+
+Hardware definitions for v0.1 through v0.4 live in [boards](boards/README.md).
+Edit the board JSON and generate the C configuration with:
+
+```sh
+python tools/board_config_generator/generator.py
+```
+
+This produces `include/hw_config.h` (C structures and compile-time selectors)
+and `include/board_revision.h` (board identity). Both files are checked in;
+PlatformIO regenerates them before firmware builds. Use `--check` to detect
+stale output without changing files. JSON is never parsed on the MCU.
+
+Build the five supported board images with the following command.
+
+```sh
+pio run -e v0_1 -e v0_2 -e v0_3 -e genericSTM32F405RG_v0_3_1 -e v0_4
+```
+
+The original `genericSTM32F405RG` target builds v0.3.0. Nano uses
+`genericSTM32F405RG_v0_3_1` for its motor 3 and USB wiring, ten J101 GPIOs and U603 configuration storage. See [Nano 1.0 wiring and setup](docs/nano-1.0.md). Builds reject conflicting
+board selections and an MCU that does not match the selected JSON definition.
 
 ## Running Tests
 
