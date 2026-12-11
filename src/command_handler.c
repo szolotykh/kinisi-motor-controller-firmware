@@ -6,13 +6,11 @@
 #include "controllers_manager.h"
 #include "odometry_manager.h"
 #include <pid_controller.h>
-#include <cmsis_os.h>
-#include <message_queue.h>
-#include <usbd_cdc_if.h>
 #include <hw_gpio.h>
 #include "platform.h"
 #include "commands_handler.h"
-#include "hardware_i2c.h"
+#include "controller_configuration.h"
+#include "driver_sleep_commands.h"
 #include "hw_temperature.h"
 #include "hw_imu.h"
 #include "hw_current_sense.h"
@@ -29,6 +27,19 @@
 #include "hw_drv8873.h"
 #endif
 
+// A platform can run open-loop without encoders. Feedback operations need
+// a live counter and a usable scale for every wheel that the platform owns.
+static bool platform_feedback_ready(const hw_encoder_interface_t *encoder)
+{
+    for (uint8_t i = 0; i < NUMBER_MOTORS; ++i) {
+        if (!platform_owns_motor(i)) continue;
+        if (i >= NUMBER_ENCODERS || !encoder->is_initialized(i)) return false;
+        double resolution = encoder->get_resolution(i);
+        if (!isfinite(resolution) || resolution <= 0) return false;
+    }
+    return true;
+}
+
 /**
  * @brief Execute a validated command after checking its resource prerequisites.
  * @param cmd Request with a valid command ID, payload length, and argument ranges.
@@ -42,6 +53,10 @@ uint8_t command_handler(controller_command_t* cmd, void (*command_callback)(uint
     const hw_motor_interface_t* motor = get_motor_interface();
     const hw_encoder_interface_t* encoder = get_encoder_interface();
 
+#if BOARD_HAS_DRIVER_SLEEP
+    if (hw_motor_drivers_sleeping() && command_requires_awake_drivers(cmd->commandType))
+        return RESPONSE_DRIVERS_ASLEEP;
+#endif
     const command_resources_t resources = {
         .motor_owned = platform_owns_motor,
         .motor_initialized = motor->is_initialized,
@@ -370,6 +385,7 @@ uint8_t command_handler(controller_command_t* cmd, void (*command_callback)(uint
         case START_PLATFORM_CONTROLLER:
             if (!pid_controller_settings_valid(cmd->properties.start_platform_controller.kp, cmd->properties.start_platform_controller.ki, cmd->properties.start_platform_controller.kd, cmd->properties.start_platform_controller.integral_limit))
                 return RESPONSE_INVALID_ARGUMENT;
+            if (!platform_feedback_ready(encoder)) return RESPONSE_ENCODER_NOT_INITIALIZED;
             {
             plaform_controller_settings_t plaform_controller_settings = {
                 .kp = cmd->properties.start_platform_controller.kp,
@@ -413,6 +429,7 @@ uint8_t command_handler(controller_command_t* cmd, void (*command_callback)(uint
         
         case START_PLATFORM_ODOMETRY:
         {
+            if (!platform_feedback_ready(encoder)) return RESPONSE_ENCODER_NOT_INITIALIZED;
             platform_position_cancel();
             platform_start_odometry();
         }
@@ -524,6 +541,36 @@ uint8_t command_handler(controller_command_t* cmd, void (*command_callback)(uint
             };
             command_callback((uint8_t *)&response, sizeof(response));
             return RESPONSE_OK;
+        }
+        case SET_DRIVER_SLEEP:
+        case GET_DRIVER_SLEEP: {
+#if BOARD_HAS_DRIVER_SLEEP
+            if (cmd->commandType == GET_DRIVER_SLEEP) {
+                uint8_t sleeping = hw_motor_drivers_sleeping();
+                command_callback(&sleeping, sizeof(sleeping));
+                return RESPONSE_OK;
+            }
+            if (cmd->properties.set_driver_sleep.sleeping > 1) return RESPONSE_INVALID_ARGUMENT;
+            bool sleeping = cmd->properties.set_driver_sleep.sleeping != 0;
+            if (sleeping && !hw_motor_drivers_sleeping()) {
+                // Cancel position under its mutex, then drain any PID tick under
+                // the motor-controller mutex before changing any nSLEEP pins.
+                platform_stop_velocity_controller();
+                controllers_manager_stop_controller_multiple(BMOTOR0 | BMOTOR1 | BMOTOR2 | BMOTOR3);
+            }
+            return hw_motor_set_driver_sleep(sleeping) ? RESPONSE_OK : RESPONSE_INTERNAL_ERROR;
+#else
+            return RESPONSE_SENSOR_NOT_AVAILABLE;
+#endif
+        }
+        case SAVE_CONFIGURATION:
+            return controller_configuration_save();
+        case GET_CONFIGURATION_FIELD: {
+            double value;
+            uint8_t error = controller_configuration_read(cmd->properties.get_configuration_field.field,
+                cmd->properties.get_configuration_field.index, &value);
+            if (error == RESPONSE_OK) command_callback((uint8_t *)&value, sizeof(value));
+            return error;
         }
         case SET_PWM_FREQUENCY: {
             uint32_t frequency = cmd->properties.set_pwm_frequency.frequency_hz;
