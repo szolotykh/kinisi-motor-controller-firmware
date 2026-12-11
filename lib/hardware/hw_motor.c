@@ -6,6 +6,7 @@
 #include "hw_motor_faults.h"
 #include "hw_motor_current_limit.h"
 #include "hw_timers.h"
+#include "hw_timer_clock.h"
 #include <math.h>
 
 extern void Error_Handler(void);
@@ -45,13 +46,7 @@ bool hw_motor_drivers_sleeping(void) {
 }
 
 static bool pwm_prescaler(TIM_TypeDef *instance, uint32_t frequency, uint32_t *prescaler) {
-    RCC_ClkInitTypeDef clocks = {0};
-    uint32_t latency;
-    HAL_RCC_GetClockConfig(&clocks, &latency);
-    bool apb2 = instance == TIM1 || instance == TIM8;
-    uint32_t clock = apb2 ? HAL_RCC_GetPCLK2Freq() : HAL_RCC_GetPCLK1Freq();
-    uint32_t divider = apb2 ? clocks.APB2CLKDivider : clocks.APB1CLKDivider;
-    if (divider != RCC_HCLK_DIV1) clock *= 2U;
+    uint32_t clock = hw_timer_input_clock_hz(instance);
     uint64_t counter = (uint64_t)frequency * MOTOR_MAX_SPEED;
     if (!counter || clock < counter || clock % counter || clock / counter > 65536U) return false;
     *prescaler = (uint32_t)(clock / counter - 1U);

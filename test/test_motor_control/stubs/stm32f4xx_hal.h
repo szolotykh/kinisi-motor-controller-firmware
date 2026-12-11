@@ -23,8 +23,16 @@ extern TIM_TypeDef test_timers[12];
 #define TIM3 (&test_timers[2])
 #define TIM4 (&test_timers[3])
 #define TIM5 (&test_timers[4])
+#define TIM6 (&test_timers[5])
+#define TIM7 (&test_timers[6])
 #define TIM8 (&test_timers[7])
+#define TIM9 (&test_timers[8])
+#define TIM10 (&test_timers[9])
+#define TIM11 (&test_timers[10])
 #define TIM12 (&test_timers[11])
+// Address-only timer identities outside the shared 12-timer host fixture.
+#define TIM13 ((TIM_TypeDef *)(uintptr_t)0x40001C00U)
+#define TIM14 ((TIM_TypeDef *)(uintptr_t)0x40002000U)
 #define TIM_CHANNEL_1 0
 #define TIM_CHANNEL_2 4
 #define TIM_CHANNEL_3 8

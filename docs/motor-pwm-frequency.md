@@ -42,6 +42,15 @@ current regulation, encoder timers, and PID calculation frequency are unchanged.
 This setting controls motor PWM switching; `SET_CONTROLLER_FREQUENCY` independently
 controls the software calculation rate.
 
+## Timer clock example
+
+At 100 kHz, each 840-tick period requires an 84 MHz counter clock. On an
+STM32F405 with an 84 MHz TIM12 input and 168 MHz TIM1/TIM8 inputs, TIM12
+uses prescaler register value 0 and TIM1/TIM8 use value 1. All three use
+auto-reload value 839. A compare value of 840 produces full duty.
+Firmware derives the prescaler from the active APB clock and the selected
+frequency when initializing a timer or applying a frequency change.
+
 ## Validation
 
 Host tests cover the supported rates across all boards and APB clock divisions,

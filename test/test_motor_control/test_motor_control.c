@@ -3,6 +3,7 @@
 #include "hw_motor_current_limit.h"
 #include "hw_config.h"
 #include "hw_timers.h"
+#include "hw_timer_clock.h"
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
@@ -627,6 +628,9 @@ int main(int argc, char **argv) {
     } else if (argc > 1 && strcmp(argv[1], "apb1_div1") == 0) {
         apb1_divider = RCC_HCLK_DIV1; pclk1 = 84000000U;
     }
+    assert(hw_timer_input_clock_hz(TIM9) == (apb2_divider == RCC_HCLK_DIV1 ? pclk2 : pclk2 * 2U));
+    assert(hw_timer_input_clock_hz(TIM13) == (apb1_divider == RCC_HCLK_DIV1 ? pclk1 : pclk1 * 2U));
+    assert(hw_timer_input_clock_hz(NULL) == 0U);
     const hw_motor_interface_t *motor = get_motor_interface();
     for (unsigned i = 0; i < 5; ++i) test_ports[i].IDR = 0xffff;
     for (unsigned i = 0; i < NUMBER_MOTORS; ++i) registers[i] = 0x51; // IC1 reset value.
